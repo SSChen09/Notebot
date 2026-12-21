@@ -7,23 +7,22 @@
 package com.notebot;
 
 import com.notebot.decoder.SongDecoders;
-import com.notebot.instrumentdetect.InstrumentDetectMode;
 import com.notebot.song.Note;
 import com.notebot.song.Song;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.NoteBlock;
-import net.minecraft.block.enums.NoteBlockInstrument;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.NoteBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -34,7 +33,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public class NotebotModule {
     private static NotebotModule INSTANCE;
 
-    private final MinecraftClient mc = MinecraftClient.getInstance();
+    private final Minecraft mc = Minecraft.getInstance();
     private final Path songsFolder;
     private NotebotConfig config;
 
@@ -207,7 +206,13 @@ public class NotebotModule {
 
     private void sendMessage(String msg) {
         if (mc.player != null) {
-            mc.player.sendMessage(Text.literal("[Notebot] " + msg), false);
+            mc.player.sendSystemMessage(Component.literal("[Notebot] " + msg));
+        }
+    }
+
+    private void swingArm() {
+        if (mc.player != null) {
+            mc.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
         }
     }
 
@@ -226,8 +231,13 @@ public class NotebotModule {
             return;
         }
 
+        if (mc.player == null || mc.level == null) {
+            setStage(Stage.None);
+            return;
+        }
+
         int radius = config.scanRadius;
-        BlockPos playerPos = mc.player.getBlockPos();
+        BlockPos playerPos = mc.player.blockPosition();
 
         for (Note note : requirements) {
             boolean found = false;
@@ -235,18 +245,18 @@ public class NotebotModule {
             for (int dx = -radius; dx <= radius && !found; dx++) {
                 for (int dy = -radius; dy <= radius && !found; dy++) {
                     for (int dz = -radius; dz <= radius && !found; dz++) {
-                        BlockPos pos = playerPos.add(dx, dy, dz);
+                        BlockPos pos = playerPos.offset(dx, dy, dz);
 
                         if (!noteBlockPositions.containsValue(pos) &&
                             isValidScanSpot(pos) && !clickedBlocks.contains(pos)) {
 
                             Note blockNote;
                             if (config.mode == NotebotUtils.NotebotMode.ExactInstruments) {
-                                BlockState state = mc.world.getBlockState(pos);
+                                BlockState state = mc.level.getBlockState(pos);
                                 blockNote = NotebotUtils.getNoteFromNoteBlock(state, pos,
                                     config.mode, config.instrumentDetectMode.getInstrumentDetectFunction());
                             } else {
-                                int level = mc.world.getBlockState(pos).get(NoteBlock.NOTE);
+                                int level = mc.level.getBlockState(pos).getValue(NoteBlock.NOTE);
                                 blockNote = new Note(null, level);
                             }
 
@@ -335,7 +345,7 @@ public class NotebotModule {
         Collection<Note> notes = song.getNotesMap().get(currentTick);
         if (!notes.isEmpty()) {
             if (config.swingArm) {
-                mc.player.swingHand(Hand.MAIN_HAND);
+                swingArm();
             }
 
             for (Note note : notes) {
@@ -347,17 +357,17 @@ public class NotebotModule {
     }
 
     private void playPreviewSound(Note note) {
-        if (mc.world == null || mc.player == null) return;
+        if (mc.level == null || mc.player == null) return;
         float pitch = (float) Math.pow(2.0, (note.getNoteLevel() - 12) / 12.0);
         NoteBlockInstrument inst = note.getInstrument();
 
         if (inst == null) {
             // AnyInstrument mode - default to harp
-            mc.world.playSound(mc.player, mc.player.getBlockPos(),
-                SoundEvents.BLOCK_NOTE_BLOCK_HARP.value(), SoundCategory.RECORDS, 3.0f, pitch);
+            mc.level.playSound(mc.player, mc.player.blockPosition(),
+                SoundEvents.NOTE_BLOCK_HARP.value(), SoundSource.RECORDS, 3.0f, pitch);
         } else {
-            mc.world.playSound(mc.player, mc.player.getBlockPos(),
-                inst.getSound().value(), SoundCategory.RECORDS, 3.0f, pitch);
+            mc.level.playSound(mc.player, mc.player.blockPosition(),
+                inst.getSoundEvent().value(), SoundSource.RECORDS, 3.0f, pitch);
         }
     }
 
@@ -388,7 +398,7 @@ public class NotebotModule {
         if (currentTick % 20 == 0) {
             for (var entry : noteBlockPositions.entrySet()) {
                 BlockPos pos = entry.getValue();
-                if (mc.world.getBlockState(pos).getBlock() != Blocks.NOTE_BLOCK) {
+                if (mc.level.getBlockState(pos).getBlock() != Blocks.NOTE_BLOCK) {
                     sendMessage("§cA note block was broken. Stopping.");
                     stop();
                     return;
@@ -401,7 +411,7 @@ public class NotebotModule {
     }
 
     private void onTickTune() {
-        if (mc.world == null || mc.player == null) {
+        if (mc.level == null || mc.player == null) {
             stop();
             return;
         }
@@ -416,13 +426,13 @@ public class NotebotModule {
     }
 
     private void tuneBlocks() {
-        if (mc.world == null || mc.player == null) {
+        if (mc.level == null || mc.player == null) {
             stop();
             return;
         }
 
         if (config.swingArm) {
-            mc.player.swingHand(Hand.MAIN_HAND);
+            swingArm();
         }
 
         int iterations = 0;
@@ -461,14 +471,14 @@ public class NotebotModule {
     }
 
     private void checkNoteblocksAfterTuning() {
-        if (mc.world == null || mc.player == null) return;
+        if (mc.level == null || mc.player == null) return;
 
         boolean anyWrong = false;
         for (var entry : noteBlockPositions.entrySet()) {
             Note required = entry.getKey();
             BlockPos pos = entry.getValue();
 
-            BlockState state = mc.world.getBlockState(pos);
+            BlockState state = mc.level.getBlockState(pos);
             if (state.getBlock() != Blocks.NOTE_BLOCK) continue;
 
             Note currentNote;
@@ -476,7 +486,7 @@ public class NotebotModule {
                 currentNote = NotebotUtils.getNoteFromNoteBlock(state, pos,
                     config.mode, config.instrumentDetectMode.getInstrumentDetectFunction());
             } else {
-                currentNote = new Note(null, state.get(NoteBlock.NOTE));
+                currentNote = new Note(null, state.getValue(NoteBlock.NOTE));
             }
 
             if (currentNote.getNoteLevel() != required.getNoteLevel()) {
@@ -502,13 +512,13 @@ public class NotebotModule {
 
     /**
      * Tune a note block by right-clicking it. Uses the standard Minecraft interaction
-     * pipeline (interactBlock) which handles sequencing and server validation properly.
+     * pipeline (useItemOn) which handles sequencing and server validation properly.
      */
     private void tuneNoteblock(BlockPos pos) {
-        if (mc.interactionManager == null || mc.player == null) return;
+        if (mc.gameMode == null || mc.player == null) return;
 
-        BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(pos), Direction.DOWN, pos, false);
-        mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, hit);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.DOWN, pos, false);
+        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
         anyNoteblockTuned = true;
     }
 
@@ -526,7 +536,7 @@ public class NotebotModule {
             }
 
             if (config.swingArm) {
-                mc.player.swingHand(Hand.MAIN_HAND);
+                swingArm();
             }
 
             for (Note note : notes) {
@@ -540,19 +550,19 @@ public class NotebotModule {
 
     /**
      * Play a note block by left-click-starting it. Uses the standard Minecraft
-     * attackBlock method which properly sequences the packet.
+     * startDestroyBlock method which properly sequences the packet.
      */
     private void playNoteblock(BlockPos pos) {
-        if (mc.interactionManager == null || mc.player == null) return;
+        if (mc.gameMode == null || mc.player == null) return;
         try {
-            mc.interactionManager.attackBlock(pos, Direction.DOWN);
+            mc.gameMode.startDestroyBlock(pos, Direction.DOWN);
         } catch (NullPointerException ignored) {
         }
     }
 
     private boolean isValidScanSpot(BlockPos pos) {
-        if (mc.world.getBlockState(pos).getBlock() != Blocks.NOTE_BLOCK) return false;
-        return mc.world.getBlockState(pos.up()).isAir();
+        if (mc.level.getBlockState(pos).getBlock() != Blocks.NOTE_BLOCK) return false;
+        return mc.level.getBlockState(pos.above()).isAir();
     }
 
     private static int calcNumberOfHits(int from, int to) {
@@ -566,16 +576,16 @@ public class NotebotModule {
 
     private void lookAt(BlockPos pos) {
         if (mc.player == null) return;
-        Vec3d target = Vec3d.ofCenter(pos);
-        Vec3d playerPos = mc.player.getEyePos();
+        Vec3 target = Vec3.atCenterOf(pos);
+        Vec3 playerPos = mc.player.getEyePosition();
         double dx = target.x - playerPos.x;
         double dy = target.y - playerPos.y;
         double dz = target.z - playerPos.z;
         double horizontalDist = Math.sqrt(dx * dx + dz * dz);
         float yaw = (float) (Math.toDegrees(Math.atan2(-dx, dz)));
         float pitch = (float) (-Math.toDegrees(Math.atan2(dy, horizontalDist)));
-        mc.player.setYaw(yaw);
-        mc.player.setPitch(pitch);
+        mc.player.setYRot(yaw);
+        mc.player.setXRot(pitch);
     }
 
     // ---- Enums ----

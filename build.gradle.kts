@@ -14,19 +14,13 @@ repositories {
 
 dependencies {
     minecraft(libs.minecraft)
-    mappings(variantOf(libs.yarn) { classifier("v2") })
-    modImplementation(libs.fabric.loader)
-
-    // Fabric API modules we actually use
-    modImplementation(fabricApi.module("fabric-api-base", libs.versions.fabric.api.get()))
-    modImplementation(fabricApi.module("fabric-lifecycle-events-v1", libs.versions.fabric.api.get()))
-    modImplementation(fabricApi.module("fabric-command-api-v2", libs.versions.fabric.api.get()))
-    modImplementation(fabricApi.module("fabric-resource-loader-v0", libs.versions.fabric.api.get()))
+    implementation(libs.fabric.loader)
+    implementation(libs.fabric.api)
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 tasks {
@@ -45,6 +39,7 @@ tasks {
 
     withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
+        options.release = 25
         options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:unchecked"))
     }
 }

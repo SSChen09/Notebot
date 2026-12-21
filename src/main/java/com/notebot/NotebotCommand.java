@@ -11,15 +11,15 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.notebot.decoder.SongDecoders;
 import com.notebot.song.Note;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.block.enums.NoteBlockInstrument;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.text.Text;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 
 import java.io.FileWriter;
 import java.io.IOException;
@@ -35,10 +35,10 @@ public class NotebotCommand {
     private static final Map<Integer, List<Note>> recordSong = new HashMap<>();
 
     public static void register(CommandDispatcher<FabricClientCommandSource> dispatcher) {
-        var root = ClientCommandManager.literal("notebot");
+        var root = ClientCommands.literal("notebot");
 
-        root.then(ClientCommandManager.literal("help").executes(ctx -> {
-            ctx.getSource().sendFeedback(Text.literal("§6=== Notebot Help ===\n" +
+        root.then(ClientCommands.literal("help").executes(ctx -> {
+            ctx.getSource().sendFeedback(Component.literal("§6=== Notebot Help ===\n" +
                 "§e/notebot play <song> §7- Play a song from the notebot folder\n" +
                 "§e/notebot preview <song> §7- Preview a song (no note blocks needed)\n" +
                 "§e/notebot randomsong §7- Play a random song\n" +
@@ -52,28 +52,28 @@ public class NotebotCommand {
             return 1;
         }));
 
-        root.then(ClientCommandManager.literal("status").executes(ctx -> {
+        root.then(ClientCommands.literal("status").executes(ctx -> {
             NotebotModule module = NotebotModule.getInstance();
-            ctx.getSource().sendFeedback(Text.literal("§aStatus: §e" + module.getStatus()));
+            ctx.getSource().sendFeedback(Component.literal("§aStatus: §e" + module.getStatus()));
             return 1;
         }));
 
-        root.then(ClientCommandManager.literal("pause").executes(ctx -> {
+        root.then(ClientCommands.literal("pause").executes(ctx -> {
             NotebotModule.getInstance().pause();
             return 1;
         }));
 
-        root.then(ClientCommandManager.literal("stop").executes(ctx -> {
+        root.then(ClientCommands.literal("stop").executes(ctx -> {
             NotebotModule.getInstance().stop();
             return 1;
         }));
 
-        root.then(ClientCommandManager.literal("randomsong").executes(ctx -> {
+        root.then(ClientCommands.literal("randomsong").executes(ctx -> {
             NotebotModule.getInstance().playRandomSong();
             return 1;
         }));
 
-        root.then(ClientCommandManager.literal("folder").executes(ctx -> {
+        root.then(ClientCommands.literal("folder").executes(ctx -> {
             try {
                 Path folder = NotebotMod.getFolder().resolve("notebot");
                 Files.createDirectories(folder);
@@ -81,48 +81,48 @@ public class NotebotCommand {
                 if (os.contains("win")) {
                     Runtime.getRuntime().exec(new String[]{"explorer", folder.toAbsolutePath().toString()});
                 } else {
-                    ctx.getSource().sendFeedback(Text.literal("§aSongs folder: §e" + folder.toAbsolutePath()));
+                    ctx.getSource().sendFeedback(Component.literal("§aSongs folder: §e" + folder.toAbsolutePath()));
                 }
             } catch (Exception e) {
-                ctx.getSource().sendError(Text.literal("§cFailed to open folder: " + e.getMessage()));
+                ctx.getSource().sendError(Component.literal("§cFailed to open folder: " + e.getMessage()));
             }
             return 1;
         }));
 
-        root.then(ClientCommandManager.literal("play").then(
-            ClientCommandManager.argument("song", StringArgumentType.greedyString())
+        root.then(ClientCommands.literal("play").then(
+            ClientCommands.argument("song", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> suggestSongs(builder))
                 .executes(ctx -> playSong(ctx, false))
         ));
 
-        root.then(ClientCommandManager.literal("preview").then(
-            ClientCommandManager.argument("song", StringArgumentType.greedyString())
+        root.then(ClientCommands.literal("preview").then(
+            ClientCommands.argument("song", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> suggestSongs(builder))
                 .executes(ctx -> playSong(ctx, true))
         ));
 
-        root.then(ClientCommandManager.literal("record").then(
-            ClientCommandManager.literal("start").executes(ctx -> {
+        root.then(ClientCommands.literal("record").then(
+            ClientCommands.literal("start").executes(ctx -> {
                 recording = true;
                 recordTicks = -1;
                 recordSong.clear();
-                ctx.getSource().sendFeedback(Text.literal("§aRecording started. Play some note block sounds!"));
+                ctx.getSource().sendFeedback(Component.literal("§aRecording started. Play some note block sounds!"));
                 return 1;
             })
         ));
 
-        root.then(ClientCommandManager.literal("record").then(
-            ClientCommandManager.literal("cancel").executes(ctx -> {
+        root.then(ClientCommands.literal("record").then(
+            ClientCommands.literal("cancel").executes(ctx -> {
                 recording = false;
                 recordSong.clear();
-                ctx.getSource().sendFeedback(Text.literal("§aRecording cancelled."));
+                ctx.getSource().sendFeedback(Component.literal("§aRecording cancelled."));
                 return 1;
             })
         ));
 
-        root.then(ClientCommandManager.literal("record").then(
-            ClientCommandManager.literal("save").then(
-                ClientCommandManager.argument("name", StringArgumentType.greedyString())
+        root.then(ClientCommands.literal("record").then(
+            ClientCommands.literal("save").then(
+                ClientCommands.argument("name", StringArgumentType.greedyString())
                     .executes(ctx -> saveRecording(ctx))
             )
         ));
@@ -157,7 +157,7 @@ public class NotebotCommand {
         Path songPath = folder.resolve(songName);
 
         if (!Files.exists(songPath) || !SongDecoders.hasDecoder(songPath)) {
-            ctx.getSource().sendError(Text.literal("§cSong not found or unsupported format: " + songName));
+            ctx.getSource().sendError(Component.literal("§cSong not found or unsupported format: " + songName));
             return 0;
         }
 
@@ -176,7 +176,7 @@ public class NotebotCommand {
 
         if (recordSong.isEmpty()) {
             recording = false;
-            ctx.getSource().sendFeedback(Text.literal("§cNo sounds recorded."));
+            ctx.getSource().sendFeedback(Component.literal("§cNo sounds recorded."));
             return 0;
         }
 
@@ -194,15 +194,15 @@ public class NotebotCommand {
             }
             writer.close();
             recordSong.clear();
-            ctx.getSource().sendFeedback(Text.literal("§aSong saved to: §e" + path.getFileName()));
+            ctx.getSource().sendFeedback(Component.literal("§aSong saved to: §e" + path.getFileName()));
         } catch (IOException e) {
-            ctx.getSource().sendError(Text.literal("§cCould not save the file: " + e.getMessage()));
+            ctx.getSource().sendError(Component.literal("§cCould not save the file: " + e.getMessage()));
         }
         return 1;
     }
 
     // Called from the mod's packet mixin
-    public static void onNoteBlockSound(PlaySoundS2CPacket soundPacket) {
+    public static void onNoteBlockSound(ClientboundSoundPacket soundPacket) {
         if (!recording) return;
         if (recordTicks == -1) recordTicks = 0;
 
@@ -212,7 +212,7 @@ public class NotebotCommand {
         }
     }
 
-    private static Note getNote(PlaySoundS2CPacket soundPacket) {
+    private static Note getNote(ClientboundSoundPacket soundPacket) {
         float pitch = soundPacket.getPitch();
 
         int noteLevel = -1;
@@ -233,7 +233,7 @@ public class NotebotCommand {
     }
 
     private static NoteBlockInstrument getInstrumentFromSound(SoundEvent sound) {
-        Identifier id = Registries.SOUND_EVENT.getId(sound);
+        Identifier id = BuiltInRegistries.SOUND_EVENT.getKey(sound);
         if (id == null) return null;
         String path = id.getPath();
         if (path.contains("harp")) return NoteBlockInstrument.HARP;

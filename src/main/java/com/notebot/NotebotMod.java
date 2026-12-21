@@ -7,9 +7,9 @@
 package com.notebot;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
 
 import java.nio.file.Path;
 
@@ -18,8 +18,8 @@ public class NotebotMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        folder = mc.runDirectory.toPath().resolve("notebot");
+        Minecraft mc = Minecraft.getInstance();
+        folder = mc.gameDirectory.toPath().resolve("notebot");
 
         // Load config
         NotebotConfig config = NotebotConfig.load(folder.resolve("config.json"));

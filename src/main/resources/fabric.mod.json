@@ -23,8 +23,9 @@
     "notebot.mixins.json"
   ],
   "depends": {
-    "java": ">=21",
-    "minecraft": [">=1.21", "<1.22"],
-    "fabricloader": ">=0.16.0"
+    "java": ">=25",
+    "minecraft": ">=26.4 <27",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*"
   }
 }

@@ -8,7 +8,7 @@ import com.notebot.NotebotConfig;
 import com.notebot.NotebotUtils;
 import com.notebot.song.Note;
 import com.notebot.song.Song;
-import net.minecraft.block.enums.NoteBlockInstrument;
+import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import org.apache.commons.io.FilenameUtils;
 import org.jetbrains.annotations.NotNull;
 
