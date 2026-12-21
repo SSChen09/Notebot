@@ -2,10 +2,14 @@ plugins {
     alias(libs.plugins.fabric.loom)
 }
 
+val minecraftVersion = providers.gradleProperty("minecraft_version").get()
+val fabricLoaderVersion = providers.gradleProperty("fabric_loader_version").get()
+val fabricApiVersion = providers.gradleProperty("fabric_api_version").get()
+
 base {
     archivesName = properties["archives_base_name"] as String
     group = properties["maven_group"] as String
-    version = "${libs.versions.minecraft.get()}-1.0.0"
+    version = "$minecraftVersion-1.0.0"
 }
 
 repositories {
@@ -13,9 +17,9 @@ repositories {
 }
 
 dependencies {
-    minecraft(libs.minecraft)
-    implementation(libs.fabric.loader)
-    implementation(libs.fabric.api)
+    minecraft("com.mojang:minecraft:$minecraftVersion")
+    implementation("net.fabricmc:fabric-loader:$fabricLoaderVersion")
+    implementation("net.fabricmc.fabric-api:fabric-api:$fabricApiVersion")
 }
 
 java {
@@ -27,8 +31,8 @@ tasks {
     processResources {
         val propertyMap = mapOf(
             "version" to project.version,
-            "minecraft_version" to libs.versions.minecraft.get(),
-            "loader_version" to libs.versions.fabric.loader.get()
+            "minecraft_version" to minecraftVersion,
+            "loader_version" to fabricLoaderVersion
         )
 
         inputs.properties(propertyMap)

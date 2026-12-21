@@ -13,10 +13,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,6 +24,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.File;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -32,6 +32,30 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class NotebotModule {
     private static NotebotModule INSTANCE;
+    private static final Method SWING_MODERN;
+    private static final Object SWING_ANIMATION_DEFAULT;
+    private static final Method SWING_LEGACY;
+
+    static {
+        Method modern = null;
+        Object animationDefault = null;
+        Method legacy = null;
+        try {
+            Class<?> animationClass = Class.forName("net.minecraft.world.item.component.SwingAnimation");
+            animationDefault = animationClass.getField("DEFAULT").get(null);
+            modern = LivingEntity.class.getMethod("swing", InteractionHand.class, animationClass, boolean.class);
+        } catch (ReflectiveOperationException ignored) {
+            // Minecraft 26.1/26.2 used swing(InteractionHand, boolean) instead.
+        }
+        try {
+            legacy = LivingEntity.class.getMethod("swing", InteractionHand.class, boolean.class);
+        } catch (NoSuchMethodException ignored) {
+            // Minecraft 26.3+ removed the two-argument overload.
+        }
+        SWING_MODERN = modern;
+        SWING_ANIMATION_DEFAULT = animationDefault;
+        SWING_LEGACY = legacy;
+    }
 
     private final Minecraft mc = Minecraft.getInstance();
     private final Path songsFolder;
@@ -211,8 +235,15 @@ public class NotebotModule {
     }
 
     private void swingArm() {
-        if (mc.player != null) {
-            mc.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+        if (mc.player == null) return;
+        try {
+            if (SWING_MODERN != null) {
+                SWING_MODERN.invoke(mc.player, InteractionHand.MAIN_HAND, SWING_ANIMATION_DEFAULT, true);
+            } else if (SWING_LEGACY != null) {
+                SWING_LEGACY.invoke(mc.player, InteractionHand.MAIN_HAND, true);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Ignore a failed arm swing; it must not interrupt playback.
         }
     }
 
@@ -363,12 +394,10 @@ public class NotebotModule {
 
         if (inst == null) {
             // AnyInstrument mode - default to harp
-            mc.level.playSound(mc.player, mc.player.blockPosition(),
-                SoundEvents.NOTE_BLOCK_HARP.value(), SoundSource.RECORDS, 3.0f, pitch);
-        } else {
-            mc.level.playSound(mc.player, mc.player.blockPosition(),
-                inst.getSoundEvent().value(), SoundSource.RECORDS, 3.0f, pitch);
+            inst = NoteBlockInstrument.HARP;
         }
+        mc.level.playSound(mc.player, mc.player.blockPosition(),
+            inst.getSoundEvent().value(), SoundSource.RECORDS, 3.0f, pitch);
     }
 
     // ---- Note blocks mode ----
